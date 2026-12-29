@@ -14,7 +14,7 @@ some upstream version strings still report 5.1.0.
 You can find the pre-built docker images [on dockerhub](https://hub.docker.com/r/nickzurich/kafka-eagle)  
 Supported tags are:
 - [latest](https://github.com/nick-zh/docker-kafka-eagle/blob/main/Dockerfile)
-- 6.0.0 ([6.0.0](https://github.com/nick-zh/docker-kafka-eagle/blob/6.0.0/Dockerfile))
+- [6.0.0](https://github.com/nick-zh/docker-kafka-eagle/blob/6.0.0/Dockerfile)
 - [5.0.0](https://github.com/nick-zh/docker-kafka-eagle/blob/5.0.0/Dockerfile)
 - [3.0.1](https://github.com/nick-zh/docker-kafka-eagle/blob/3.0.1/Dockerfile)
 - [2.1.0](https://github.com/nick-zh/docker-kafka-eagle/blob/2.1.0/Dockerfile)

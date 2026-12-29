@@ -1,5 +1,5 @@
 -- Initialize EFAK H2 database with schema and default data
--- This script is idempotent (uses IF NOT EXISTS / MERGE INTO)
+-- This script is idempotent and preserves existing configuration.
 
 -- Create MySQL-compatible DATE_FORMAT function for H2
 CREATE ALIAS IF NOT EXISTS DATE_FORMAT AS '
@@ -293,43 +293,57 @@ CREATE TABLE IF NOT EXISTS ke_topics_metrics (
   cluster_id TEXT
 );
 
+-- EFAK 6.0's upstream migration only runs on MySQL/MariaDB.
+CREATE TABLE IF NOT EXISTS ke_collect_round (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  round_id VARCHAR(128) NOT NULL,
+  task_type VARCHAR(64) NOT NULL,
+  node_id VARCHAR(128) NOT NULL,
+  cluster_id VARCHAR(64),
+  assigned_count INTEGER NOT NULL DEFAULT 0,
+  success_count INTEGER NOT NULL DEFAULT 0,
+  skipped_count INTEGER NOT NULL DEFAULT 0,
+  error_message VARCHAR(1024),
+  started_at DATETIME NOT NULL,
+  finished_at DATETIME
+);
+CREATE INDEX IF NOT EXISTS idx_round_id ON ke_collect_round (round_id);
+CREATE INDEX IF NOT EXISTS idx_task_started ON ke_collect_round (task_type, started_at);
+ALTER TABLE ke_topics_metrics ADD COLUMN IF NOT EXISTS collect_round VARCHAR(128);
+ALTER TABLE ke_broker_metrics ADD COLUMN IF NOT EXISTS collect_round VARCHAR(128);
+ALTER TABLE ke_topic_instant_metrics ADD COLUMN IF NOT EXISTS collect_round VARCHAR(128);
+
 -- Insert default admin user
-MERGE INTO ke_users_info (username, password, origin_password, roles, status)
-KEY (username)
-VALUES ('admin', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin', 'ROLE_ADMIN', 'ACTIVE');
+INSERT INTO ke_users_info (username, password, origin_password, roles, status)
+SELECT 'admin', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin', 'ROLE_ADMIN', 'ACTIVE'
+WHERE NOT EXISTS (SELECT 1 FROM ke_users_info WHERE username = 'admin');
 
 -- Insert default cluster (env vars substituted at runtime)
-MERGE INTO ke_cluster (cluster_id, cluster_name, cluster_type)
-KEY (cluster_id)
-VALUES ('${EFAK_CLUSTER_ID}', '${EFAK_CLUSTER_NAME}', '${EFAK_CLUSTER_TYPE}');
+INSERT INTO ke_cluster (cluster_id, cluster_name, cluster_type)
+SELECT '${EFAK_CLUSTER_ID}', '${EFAK_CLUSTER_NAME}', '${EFAK_CLUSTER_TYPE}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_cluster WHERE cluster_id = '${EFAK_CLUSTER_ID}');
 
 -- Insert default broker(s)
-MERGE INTO ke_broker_info (cluster_id, broker_id, host_ip, port, jmx_port, status)
-KEY (cluster_id, broker_id, host_ip, port)
-VALUES ('${EFAK_CLUSTER_ID}', ${EFAK_BROKER_ID}, '${EFAK_BROKER_HOST}', ${EFAK_BROKER_PORT}, ${EFAK_BROKER_JMX_PORT}, 'online');
+INSERT INTO ke_broker_info (cluster_id, broker_id, host_ip, port, jmx_port, status)
+SELECT '${EFAK_CLUSTER_ID}', ${EFAK_BROKER_ID}, '${EFAK_BROKER_HOST}', ${EFAK_BROKER_PORT}, ${EFAK_BROKER_JMX_PORT}, 'online'
+WHERE NOT EXISTS (SELECT 1 FROM ke_broker_info WHERE cluster_id = '${EFAK_CLUSTER_ID}' AND broker_id = ${EFAK_BROKER_ID} AND host_ip = '${EFAK_BROKER_HOST}' AND port = ${EFAK_BROKER_PORT});
 
 -- Insert default task scheduler entries
-MERGE INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
-KEY (task_name)
-VALUES
-  ('Topic Monitor', 'topic_monitor', '0 */1 * * * ?', 'Monitor Kafka topic status', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}');
-MERGE INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
-KEY (task_name)
-VALUES
-  ('Consumer Group Monitor', 'consumer_monitor', '0 */1 * * * ?', 'Monitor consumer group lag', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}');
-MERGE INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
-KEY (task_name)
-VALUES
-  ('Cluster Health Check', 'cluster_monitor', '0 */1 * * * ?', 'Check cluster health', 'enabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}');
-MERGE INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
-KEY (task_name)
-VALUES
-  ('Alert Monitor', 'alert_monitor', '0 */1 * * * ?', 'Monitor alerts', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}');
-MERGE INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
-KEY (task_name)
-VALUES
-  ('Data Cleanup', 'data_cleanup', '0 */1 * * * ?', 'Clean up expired data', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}');
-MERGE INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
-KEY (task_name)
-VALUES
-  ('Performance Stats', 'performance_stats', '0 */1 * * * ?', 'Collect performance stats', 'enabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}');
+INSERT INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
+SELECT 'Topic Monitor', 'topic_monitor', '0 */1 * * * ?', 'Monitor Kafka topic status', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_task_scheduler WHERE task_name = 'Topic Monitor');
+INSERT INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
+SELECT 'Consumer Group Monitor', 'consumer_monitor', '0 */1 * * * ?', 'Monitor consumer group lag', 'enabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_task_scheduler WHERE task_name = 'Consumer Group Monitor');
+INSERT INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
+SELECT 'Cluster Health Check', 'cluster_monitor', '0 */1 * * * ?', 'Check cluster health', 'enabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_task_scheduler WHERE task_name = 'Cluster Health Check');
+INSERT INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
+SELECT 'Alert Monitor', 'alert_monitor', '0 */1 * * * ?', 'Monitor alerts', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_task_scheduler WHERE task_name = 'Alert Monitor');
+INSERT INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
+SELECT 'Data Cleanup', 'data_cleanup', '0 */1 * * * ?', 'Clean up expired data', 'disabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_task_scheduler WHERE task_name = 'Data Cleanup');
+INSERT INTO ke_task_scheduler (task_name, task_type, cron_expression, description, status, created_by, create_time, update_time, cluster_name)
+SELECT 'Performance Stats', 'performance_stats', '0 */1 * * * ?', 'Collect performance stats', 'enabled', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, '${EFAK_CLUSTER_NAME}'
+WHERE NOT EXISTS (SELECT 1 FROM ke_task_scheduler WHERE task_name = 'Performance Stats');

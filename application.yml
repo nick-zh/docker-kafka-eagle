@@ -99,6 +99,8 @@ logging:
 
 # EFAK Distributed Task Configuration
 efak:
+  role: ${EFAK_ROLE}
+  node-id: ${EFAK_NODE_ID}
   distributed:
     task:
       offline-timeout: ${EFAK_TASK_OFFLINE_TIMEOUT}

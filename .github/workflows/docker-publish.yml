@@ -33,12 +33,19 @@ jobs:
 
       - name: Determine tags
         id: tags
+        env:
+          REF: ${{ github.event.inputs.ref || github.ref_name }}
         run: |
-          REF="${{ github.event.inputs.ref || github.ref_name }}"
+          set -eu
           if [ "$REF" = "main" ]; then
-            TAGS="nickzurich/kafka-eagle:latest,nickzurich/efak:latest"
-          else
+            VERSION="$(awk -F= '/^ENV EFAK_VERSION=/{print $2; exit}' Dockerfile)"
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            TAGS="nickzurich/kafka-eagle:latest,nickzurich/efak:latest,nickzurich/kafka-eagle:${VERSION},nickzurich/efak:${VERSION}"
+          elif [[ "$REF" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             TAGS="nickzurich/kafka-eagle:${REF},nickzurich/efak:${REF}"
+          else
+            echo "Unsupported ref: $REF" >&2
+            exit 1
           fi
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
 

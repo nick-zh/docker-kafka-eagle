@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
+set -e
 
 # Ensure DB directory exists
 mkdir -p /opt/efak/db
 
-# Substitute env vars into application.yml
-envsubst < /tmp/application.yml.template > /opt/efak/config/application.yml
+# Spring resolves placeholders after YAML parsing, including nested placeholders in values.
+cp /tmp/application.yml.template /opt/efak/config/application.yml
 
 # Substitute cluster env vars into init SQL (protects bcrypt $2a$10$... from corruption)
 SQL_VARS='$EFAK_CLUSTER_ID $EFAK_CLUSTER_NAME $EFAK_CLUSTER_TYPE $EFAK_BROKER_ID $EFAK_BROKER_HOST $EFAK_BROKER_PORT $EFAK_BROKER_JMX_PORT'

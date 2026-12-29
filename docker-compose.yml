@@ -23,8 +23,11 @@ services:
       KAFKA_JMX_HOSTNAME: kafka
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
   eagle:
       build:
         context: .
@@ -35,7 +38,14 @@ services:
         EFAK_BROKER_ID: 1
         EFAK_REDIS_HOST: redis
       depends_on:
-        - kafka
-        - redis
+        kafka:
+          condition: service_started
+        redis:
+          condition: service_healthy
       ports:
         - 8048:8080
+      volumes:
+        - efak-data:/opt/efak/db
+
+volumes:
+  efak-data:
